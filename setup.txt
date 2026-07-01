@@ -1,0 +1,70 @@
+uma/
+│
+├── cmd/                    # Cobra commands
+│   ├── root.go
+│   ├── version.go
+│   └── doctor.go
+│
+├── internal/
+│   ├── app/                # Application bootstrap
+│   │    app.go
+│   │
+│   ├── plugins/            # Plugin manager
+│   │    manager.go
+│   │
+│   ├── config/
+│   │    config.go
+│   │
+│   ├── output/             # Colored output, tables, json
+│   │    printer.go
+│   │
+│   └── exec/               # Safe command execution
+│        exec.go
+│
+├── plugins/                # Every feature is a plugin
+│   │
+│   ├── doctor/
+│   │      plugin.go
+│   │
+│   ├── uuid/
+│   │      plugin.go
+│   │
+│   ├── docker/
+│   │      plugin.go
+│   │
+│   ├── postgres/
+│   │      plugin.go
+│   │
+│   ├── jwt/
+│   │      plugin.go
+│   │
+│   ├── json/
+│   │      plugin.go
+│   │
+│   ├── network/
+│   │      plugin.go
+│   │
+│   ├── git/
+│   │      plugin.go
+│   │
+│   └── ai/
+│          plugin.go
+│
+├── pkg/                    # Public packages
+│
+├── docs/
+│
+├── examples/
+│
+├── scripts/
+│
+├── .github/
+│
+├── Makefile
+│
+├── README.md
+│
+└── main.go
+
+
+
