@@ -5,14 +5,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-type Plugin struct{}
+type Module struct{}
 
-func (Plugin) Name() string {
-	return "uuid"
-}
-
-func (Plugin) Command() *cobra.Command {
-
+func (Module) Command() *cobra.Command {
 	return &cobra.Command{
 		Use:   "uuid",
 		Short: "Generate UUID",
@@ -20,5 +15,4 @@ func (Plugin) Command() *cobra.Command {
 			cmd.Println(uuid.New())
 		},
 	}
-
 }

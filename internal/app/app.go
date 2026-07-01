@@ -1,17 +1,17 @@
 package app
 
 import (
-	"github.com/ribesh07/uma/internal/module"
+	core "github.com/ribesh07/uma/internal/core"
 
 	// "github.com/ribesh07/uma/plugins/doctor"
-	"github.com/ribesh07/uma/plugins/uuid"
+	"github.com/ribesh07/uma/modules/uuid"
 )
 
-func NewManager() *module.Manager {
+func NewManager() *core.ModuleManager {
 
-	m := module.New()
+	m := core.NewModuleManager()
 
-	m.Register(uuid.Plugin{})
+	m.Register(uuid.Module{})
 	// m.Register(doctor.Plugin{})
 
 	return m
