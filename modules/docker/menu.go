@@ -27,6 +27,7 @@ type (
 		err      error
 	}
 	shellMsg struct{ err error }
+	imageMsg struct{ err error }
 )
 
 type menu struct {
@@ -144,6 +145,12 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case imageMsg:
+		if msg.err != nil {
+			m.message = ui.OneLine(msg.err.Error())
+		}
+		return m, nil
+
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			m.closeLogs()
@@ -224,6 +231,10 @@ func (m menu) menuKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "/":
 		return m, m.filter.Focus()
+	case "b":
+		return m, m.image(func() error { return build(context.Background(), m.client, "", "") })
+	case "p":
+		return m, m.image(func() error { return push(context.Background(), m.client, "") })
 	}
 
 	// the keys below need a container
@@ -254,6 +265,11 @@ func (m menu) menuKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.ExecProcess(shell, func(err error) tea.Msg { return shellMsg{err} })
 	}
 	return m, nil
+}
+
+// image leaves the menu for a build or push in the folder where uma was started
+func (m menu) image(do func() error) tea.Cmd {
+	return tea.Exec(job{do}, func(err error) tea.Msg { return imageMsg{err} })
 }
 
 // act runs start, stop or restart in the background
@@ -332,5 +348,6 @@ func (m menu) list() string {
 	if m.filter.Focused() {
 		help = ui.Help("type", "a name", "enter", "use filter", "esc", "clear")
 	}
-	return ui.Page(m.width, m.height, header, body, []string{"", ui.Warn.Render(m.message), help}, at)
+	return ui.Page(m.width, m.height, header, body, []string{"", ui.Warn.Render(m.message), help,
+		ui.Help("b", "build this folder", "p", "push its image")}, at)
 }

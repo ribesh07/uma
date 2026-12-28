@@ -17,7 +17,7 @@ type Module struct{}
 func (Module) Command() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "docker",
-		Short: "Container menu: start, stop, logs, shell",
+		Short: "Container menu, and build, push and login for images",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := docker.Connect(cmd.Context())
@@ -50,6 +50,7 @@ func (Module) Command() *cobra.Command {
 		action("restart", "Restart a container", (*docker.Client).Restart),
 		logsCommand(),
 		action("shell", "Open a shell in a container", openShell),
+		buildCommand(), pushCommand(), loginCommand(),
 	)
 	return cmd
 }

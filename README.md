@@ -69,7 +69,7 @@ uma dbx                           # open the DBX panel, press o for the browser
 | `uma init` | Install languages, tools and databases |
 | `uma versions` | Install and switch versions of Node.js, Python, Go and Java |
 | `uma services`, `uma dbx` | Run databases and their tools in Docker |
-| `uma docker` | Menu for all containers |
+| `uma docker` | Menu for all containers, and build and push images |
 | `uma compose` | Menu for Docker Compose projects |
 | `uma doctor` | Check the machine for problems |
 | `uma uninstall` | Remove what uma installed |
@@ -138,6 +138,8 @@ A menu for all containers on your machine.
 | `l` | Live logs, `esc` to go back |
 | `enter` | Open a shell in the container |
 | `/` | Find by name |
+| `b` | Build an image from the Dockerfile in the folder where you started uma |
+| `p` | Push that image |
 | `q` | Quit |
 
 ```sh
@@ -145,6 +147,24 @@ uma docker ps
 uma docker logs -f <container>
 uma docker start|stop|restart|shell <container>
 ```
+
+**Build and push.** Go to a project folder with a Dockerfile:
+
+```sh
+uma docker build                  # asks for a name and tag, then offers to push
+uma docker push                   # suggests the last image of this folder
+uma docker build my-app:1.0       # the same without questions
+uma docker push my-app:1.0
+uma docker login                  # Docker Hub, or: uma docker login ghcr.io
+```
+
+`push` logs in first when needed; Docker asks for the password, uma never sees it. An image
+without an owner gets your Docker Hub name, so `my-app:1.0` becomes `<you>/my-app:1.0`. For
+another registry use the full name, like `ghcr.io/me/my-app:1.0`. Use
+`uma docker build -f <file>` for a Dockerfile with another name.
+
+> New repositories on Docker Hub are public by default. uma warns you when a `.env` file can end
+> up inside the image.
 
 ### `uma compose`
 
