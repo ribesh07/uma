@@ -10,6 +10,8 @@ import (
 var rootCmd = &cobra.Command{
 	Use:   "uma",
 	Short: "Uma Developer Toolkit",
+	// a failed install should show the error, not the help text
+	SilenceUsage: true,
 	Long: `Uma is an open-source developer toolkit.
 
 It provides utilities for developers,
