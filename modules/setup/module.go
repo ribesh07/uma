@@ -56,7 +56,7 @@ func run(ctx context.Context, opts options) error {
 
 	// a dry run only reads, so it needs no lock
 	if !opts.dryRun {
-		lock, err := system.Lock(filepath.Join(dir, "setup.lock"))
+		lock, err := system.Lock(system.SetupLock(dir))
 		if err != nil {
 			return err
 		}
@@ -73,7 +73,7 @@ func run(ctx context.Context, opts options) error {
 	if err != nil || len(choices) == 0 {
 		return err
 	}
-	p := plan{pm: pm, logDir: filepath.Join(dir, "logs"), choices: addDocker(choices), left: store.Unfinished()}
+	p := plan{pm: pm, dir: dir, choices: addDocker(choices), left: store.Unfinished()}
 	if pmErr != nil && p.usesPackages() {
 		return pmErr
 	}
@@ -91,7 +91,11 @@ func run(ctx context.Context, opts options) error {
 		defer stopSudo()
 		go system.KeepSudo(sudoCtx)
 	}
-	return p.install(ctx, store)
+	rows, err := Execute(ctx, p.jobs(), store, p.logFile)
+	if err != nil {
+		return err
+	}
+	return p.summary(rows)
 }
 
 // choose reads the selection from flags or from the menu
@@ -105,8 +109,8 @@ func choose(opts options, pm system.PackageManager, store *installer.Store) ([]c
 	return pick(pm, store.Unfinished(), opts.onSystem)
 }
 
-// install runs the plan on screen and prints the result
-func (p plan) install(ctx context.Context, store *installer.Store) error {
+// Execute runs jobs on screen and returns how each one ended
+func Execute(ctx context.Context, jobs []installer.Job, store *installer.Store, logFile func(string) string) ([]Row, error) {
 	// the first signal stops after the current step, the second one exits
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -114,23 +118,22 @@ func (p plan) install(ctx context.Context, store *installer.Store) error {
 
 	workCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	jobs := p.jobs()
 	events, err := installer.Start(workCtx, jobs, store)
 	if err != nil {
-		return fmt.Errorf("save progress: %w", err)
+		return nil, fmt.Errorf("save progress: %w", err)
 	}
 
-	var result []row
+	var result []Row
 	if ui.Interactive() {
-		result, err = showProgress(jobs, events, cancel, p.logFile)
+		result, err = showProgress(jobs, events, cancel, logFile)
 	} else {
 		result = printProgress(ctx, jobs, events)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := store.SaveError(); err != nil {
 		lipgloss.Println(ui.Warn.Render("progress could not be saved: " + err.Error()))
 	}
-	return p.summary(result)
+	return result, nil
 }

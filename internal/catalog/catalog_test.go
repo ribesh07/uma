@@ -39,7 +39,7 @@ func TestToolsAreComplete(t *testing.T) {
 func TestScriptsAreValidShell(t *testing.T) {
 	for _, tool := range All {
 		for pm := range tool.Recipes {
-			script, err := tool.Script(pm, true)
+			script, err := tool.Script(pm, true, "/tmp/it's here/x")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,8 +54,8 @@ func TestScriptsAreValidShell(t *testing.T) {
 
 func TestSudoOnlyWhenAsked(t *testing.T) {
 	node, _ := Find("node")
-	with, _ := node.Script(system.DNF, true)
-	without, _ := node.Script(system.DNF, false)
+	with, _ := node.Script(system.DNF, true, "")
+	without, _ := node.Script(system.DNF, false, "")
 	if !strings.Contains(with, `SUDO="sudo -n"`) || !strings.Contains(without, `SUDO=""`) {
 		t.Errorf("wrong sudo prefix:\n%s\n%s", with, without)
 	}

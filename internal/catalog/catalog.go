@@ -29,6 +29,7 @@ type Tool struct {
 	Note    string
 	Bins    []string // any one of these means it is installed
 	Recipes map[system.PackageManager]Recipe
+	Version string // command that prints the version
 	Service string // external service id, empty when it has no Docker version
 }
 
@@ -58,20 +59,40 @@ func (t Tool) OnSystem(pm system.PackageManager) bool {
 	return ok
 }
 
-// Script builds the shell script that installs the tool
-func (t Tool) Script(pm system.PackageManager, sudo bool) (string, error) {
+// Script builds the shell script that installs the tool.
+// record is a file prefix where new packages are noted, empty to note nothing.
+func (t Tool) Script(pm system.PackageManager, sudo bool, record string) (string, error) {
 	recipe, ok := t.Recipes[pm]
 	if !ok {
 		return "", fmt.Errorf("%s cannot be installed with %s", t.Name, pm)
 	}
 
+	lines := scriptHead(sudo)
+	packages := strings.Join(recipe.Packages, " ")
+	lines = append(lines, prepareLines(pm)...)
+	lines = append(lines, recipe.Before...)
+	if record != "" {
+		lines = append(lines, recordLines(pm, packages, record)...)
+	}
+	lines = append(lines, installLine(pm, packages))
+	lines = append(lines, recipe.After...)
+	return strings.Join(lines, "\n") + "\n", nil
+}
+
+// RepairScript only repeats the steps after the install, like starting the server
+func (t Tool) RepairScript(pm system.PackageManager, sudo bool) string {
+	return strings.Join(append(scriptHead(sudo), t.Recipes[pm].After...), "\n") + "\n"
+}
+
+// scriptHead is the start of every script
+func scriptHead(sudo bool) []string {
 	prefix := ""
 	if sudo {
 		// -n never waits for a password in the background
 		prefix = "sudo -n"
 	}
 
-	lines := []string{
+	return []string{
 		"set -e",
 		`SUDO="` + prefix + `"`,
 		// start a server now and on every boot, with systemd or OpenRC
@@ -81,33 +102,35 @@ func (t Tool) Script(pm system.PackageManager, sudo bool) (string, error) {
 		`  elif [ -d /run/openrc ]; then $SUDO rc-update add "$1" default; $SUDO rc-service "$1" start; fi`,
 		`}`,
 	}
-	lines = append(lines, recipe.Before...)
-	lines = append(lines, installLines(pm, strings.Join(recipe.Packages, " "))...)
-	lines = append(lines, recipe.After...)
-	return strings.Join(lines, "\n") + "\n", nil
 }
 
-// installLines are the package manager commands for a list of packages
-func installLines(pm system.PackageManager, packages string) []string {
+// prepareLines get the package manager ready
+func prepareLines(pm system.PackageManager) []string {
+	if pm != system.APT {
+		return nil
+	}
+	return []string{
+		// repair a cut off install, if apt is busy the install below waits for it
+		"$SUDO dpkg --configure -a || true",
+		// refresh the package list at most once an hour
+		"find /var/lib/apt/lists -maxdepth 1 -name '*InRelease' -mmin -60 2>/dev/null | grep -q . || $SUDO apt-get update",
+	}
+}
+
+// installLine is the command that installs a list of packages
+func installLine(pm system.PackageManager, packages string) string {
 	switch pm {
 	case system.DNF:
-		return []string{"$SUDO dnf install -y " + packages}
+		return "$SUDO dnf install -y " + packages
 	case system.APT:
-		return []string{
-			"export DEBIAN_FRONTEND=noninteractive",
-			// repair a cut off install, if apt is busy the install below waits for it
-			"$SUDO dpkg --configure -a || true",
-			// refresh the package list at most once an hour
-			"find /var/lib/apt/lists -maxdepth 1 -name '*InRelease' -mmin -60 2>/dev/null | grep -q . || $SUDO apt-get update",
-			"$SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y " + packages,
-		}
+		return "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y " + packages
 	case system.Pacman:
-		return []string{"$SUDO pacman -S --needed --noconfirm " + packages}
+		return "$SUDO pacman -S --needed --noconfirm " + packages
 	case system.Zypper:
-		return []string{"$SUDO env ZYPP_LOCK_TIMEOUT=300 zypper --non-interactive install " + packages}
+		return "$SUDO env ZYPP_LOCK_TIMEOUT=300 zypper --non-interactive install " + packages
 	case system.APK:
-		return []string{"$SUDO apk add --wait 300 " + packages}
+		return "$SUDO apk add --wait 300 " + packages
 	default:
-		return []string{"brew install " + packages}
+		return "brew install " + packages
 	}
 }

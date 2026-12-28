@@ -35,3 +35,14 @@ func TestPortsOnlyListenLocally(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnVolume(t *testing.T) {
+	for labels, want := range map[string]bool{
+		`{"dev.uma.managed":"true"}`: true, `null`: true, `{}`: true,
+		`{"com.docker.compose.project":"shop"}`: false, ``: false,
+	} {
+		if got := ownVolume(labels); got != want {
+			t.Errorf("ownVolume(%q) = %v", labels, got)
+		}
+	}
+}

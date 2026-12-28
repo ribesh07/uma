@@ -9,7 +9,7 @@ import (
 )
 
 func loaded(items ...docker.Container) menu {
-	m, _ := newMenu(&docker.Client{}).Update(listMsg{items: items})
+	m, _ := newMenu(&docker.Client{}, "").Update(listMsg{items: items})
 	return m.(menu)
 }
 

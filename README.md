@@ -22,6 +22,8 @@ space select  ·  m docker/system  ·  enter install  ·  q quit
 - **Install** languages, tools and databases with your own package manager.
 - **Stop at any time.** Unfinished tools are selected again on the next run.
 - **Manage containers** from a menu: start, stop, logs, shell.
+- **Manage Compose projects** and **switch versions** of Node.js, Python, Go and Java.
+- **Clean up again.** uma removes what it installed, and nothing else.
 - **Browse databases** with [DBX](https://github.com/t8y2/dbx), started for you.
 
 ## Install
@@ -31,12 +33,25 @@ You need Git, Make and Go 1.26.4 or newer to build uma.
 ```sh
 git clone https://github.com/ribesh07/uma.git
 cd uma
-make build
-sudo install bin/uma /usr/local/bin/uma
+make install
 ```
 
-The result is one file that needs nothing else. To set up a machine without Go, run
-`make release` elsewhere and copy the matching file from `bin/`.
+This builds uma, copies it to `/usr/local/bin`, and then runs `uma install`, which shows
+what uma still needs on this machine and asks once before it installs all of it:
+
+```
+uma needs:
+  ✗ Docker             will be installed, with Compose
+  ✗ Version manager    mise, will be downloaded to ~/.local/bin and added to your shell
+  ✓ Node.js libraries  ready
+
+Install all of it now? [y/N]
+```
+
+Answer `n` to skip it. You can run `uma install` again at any time.
+
+**A machine without Go:** run `make release` elsewhere, copy the matching file from `bin/`
+to `/usr/local/bin/uma`, then run `uma install`.
 
 ## Quick start
 
@@ -47,6 +62,23 @@ uma dbx                           # open the DBX panel, press o for the browser
 ```
 
 ## Commands
+
+| Command | What it does |
+|---|---|
+| `uma install` | Install what uma itself needs |
+| `uma init` | Install languages, tools and databases |
+| `uma versions` | Install and switch versions of Node.js, Python, Go and Java |
+| `uma services`, `uma dbx` | Run databases and their tools in Docker |
+| `uma docker` | Menu for all containers |
+| `uma compose` | Menu for Docker Compose projects |
+| `uma doctor` | Check the machine for problems |
+| `uma uninstall` | Remove what uma installed |
+
+### `uma install`
+
+Checks for Docker, Docker Compose, the version manager and the system libraries that newer
+Node.js versions need. Missing ones are installed, and Docker is started if it is stopped. Use `uma install --yes` in scripts. Run it without
+`sudo`; it asks for your password when needed.
 
 ### `uma init`
 
@@ -72,13 +104,28 @@ uma init --tools docker --dry-run         # show the script, change nothing
 |---|---|
 | Languages | `node` `python` `go` `rust` `java` `php` |
 | Tools | `docker` `git` `gh` `build` |
-| Databases | `postgres` `mariadb` `redis` `mongodb` (Docker only) |
+| Databases | `postgres` `mariadb` `redis` `mongodb` (Docker only) `mssql` (Docker only) |
 
 If a database needs Docker and Docker is missing, uma installs Docker first.
 
 **Stopping an install.** Press `Ctrl+C` once to finish the current tool and stop. Press it
 again to leave right away; the current tool finishes in the background. Run `uma init`
 again to continue.
+
+### `uma versions`
+
+`uma init` installs the version your system ships. Use this when you need another one.
+
+```sh
+uma versions                      # menu
+uma versions list node            # versions you can install
+uma versions use node@22          # install it and make it the default
+uma versions use node@22 --here   # only for the current folder
+uma versions remove node@22
+```
+
+It uses [mise](https://mise.jdx.dev), which uma downloads after asking. Open a new terminal
+after the first setup. If a version says a library is missing, run `uma install`.
 
 ### `uma docker`
 
@@ -99,20 +146,49 @@ uma docker logs -f <container>
 uma docker start|stop|restart|shell <container>
 ```
 
+### `uma compose`
+
+A menu for all Docker Compose projects on your machine.
+
+| Key | Action |
+|---|---|
+| `space` | Start or stop |
+| `u` | Create or update from the compose file |
+| `r` | Restart |
+| `l` | Live logs of all its containers |
+| `enter` | Show its containers |
+| `x` | Remove its containers, volumes are kept |
+| `q` | Quit |
+
+```sh
+uma compose ls
+uma compose up|start|stop|restart|logs|down
+```
+
 ### `uma services` and `uma dbx`
 
 `uma services` shows every service uma can run. `uma dbx` starts DBX and shows only that one.
 
 | Key | Action |
 |---|---|
+| `enter` | Details, volume and delete |
 | `space` | Start or stop |
 | `o` | Open in the browser |
 | `l` | Live logs |
 | `q` | Quit |
 
 ```sh
-uma services start|stop|status|open|logs <service>
-uma dbx start|stop|status|open|logs
+uma services start|stop|status|open|logs|remove <service>
+uma dbx start|stop|status|open|logs|remove
+```
+
+**Deleting.** Press `enter` on a service to see its volume and size. From there you can
+delete the service and keep its data, or delete the volume too. uma asks first. The same
+without the menu:
+
+```sh
+uma services remove postgres          # the data is kept for the next start
+uma services remove postgres --data   # deletes the data, this cannot be undone
 ```
 
 | Service | Address |
@@ -121,6 +197,7 @@ uma dbx start|stop|status|open|logs
 | `mariadb` | `mysql://root:root@127.0.0.1:3306/dev` |
 | `redis` | `redis://localhost:6379` |
 | `mongodb` | `mongodb://localhost:27017` |
+| `mssql` | `sqlserver://sa:Uma_dev_1433@localhost:1433` |
 | `dbx` | `http://localhost:4224` |
 | `adminer` | `http://localhost:8081` |
 | `redisinsight` | `http://localhost:5540` |
@@ -131,8 +208,29 @@ If a port is busy, uma uses the next free one and shows the real address.
 **Connecting from DBX or Adminer.** They run in Docker too, so use the container name as
 the host, not `localhost`. For PostgreSQL that is host `uma-postgres`, port `5432`.
 
+**SQL Server** needs about 2 GB of free memory. uma runs the free Developer edition and
+accepts Microsoft's licence terms for you by setting `ACCEPT_EULA=Y`.
+
 > These services are for development. Passwords are simple, Redis and MongoDB have none,
 > and all ports accept connections from your own machine only.
+
+### `uma doctor`
+
+Checks your system, Docker and tools, and prints a command to fix each problem. It changes
+nothing.
+
+### `uma uninstall`
+
+Lists only what uma installed. Anything that was on the machine before is not listed.
+
+```sh
+uma uninstall                    # pick from a list
+uma uninstall node redis
+uma uninstall postgres --data    # also delete its data
+```
+
+On Debian and Ubuntu, some packages can stay because others recommend them. After removing
+Java on Debian, for example, a small Java runtime is left.
 
 ### Other commands
 
@@ -153,7 +251,7 @@ uma completion bash       # also zsh, fish, powershell
 | Alpine | apk | Yes |
 | macOS | brew | Not yet |
 
-On Windows, run `uma init` inside WSL. On other Linux systems the Docker features still
+On Windows, run `uma install` and `uma init` inside WSL. On other Linux systems the Docker features still
 work once Docker is installed.
 
 Versions are the ones your system ships. On AlmaLinux, Rocky and CentOS, Docker comes from
@@ -161,25 +259,21 @@ Docker's official repository, and some tools need EPEL.
 
 ## Common problems
 
+Run `uma doctor` first.
+
 **"your user cannot use docker yet"**: log out and in again after installing Docker, or run
 `newgrp docker`.
 
-**"docker is not running"**: run `sudo systemctl start docker`, or open Docker Desktop on macOS.
+**"docker is not running"**: run `uma install` to start it, or open Docker Desktop on macOS.
 
 **A tool failed to install**: uma prints the log file. Logs are in `~/.local/state/uma/logs`.
 Fix the cause and run `uma init` again.
-
-**Delete a service and its data**: uma has no command for this yet. This cannot be undone:
-
-```sh
-docker rm -f uma-postgres
-docker volume rm uma-postgres-data
-```
 
 ## Development
 
 ```sh
 make build      # build bin/uma
+make install    # build, copy to /usr/local/bin, run uma install
 make test       # run the tests
 make release    # build for Linux, macOS and Windows
 ```
@@ -187,6 +281,7 @@ make release    # build for Linux, macOS and Windows
 | To add | Edit |
 |---|---|
 | A tool to install | `internal/catalog/tools.go` |
+| Something uma itself needs | `modules/install/needs.go` |
 | A Docker service | `external/services.go` |
 | A command | a new folder in `modules/`, registered in `internal/app/app.go` |
 
@@ -194,5 +289,4 @@ make release    # build for Linux, macOS and Windows
 
 ## Not built yet
 
-`uma doctor`, uninstall, Docker Compose projects, version managers, and `uma init` on
-Windows without WSL.
+`uma init` on Windows without WSL.

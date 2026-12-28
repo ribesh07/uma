@@ -37,6 +37,7 @@ type panel struct {
 	busy          map[string]string // service id -> what is happening
 	cursor        int
 	autoStart     bool
+	detail        *detail // the opened service, nil shows the list
 	leaving       bool
 	logDir        string
 	logs          *ui.LogView
@@ -160,7 +161,16 @@ func (m panel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.leaving && len(m.busy) == 0 {
 			return m, tea.Quit
 		}
+		if m.detail != nil {
+			return m, tea.Batch(m.load(false), m.loadVolume(m.detail.id))
+		}
 		return m, m.load(false)
+
+	case volumeMsg:
+		if m.detail != nil && m.detail.id == msg.id {
+			m.detail.volume = msg
+		}
+		return m, nil
 
 	case tea.KeyPressMsg:
 		if m.logs != nil {
@@ -173,6 +183,9 @@ func (m panel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 			return m, m.logs.Update(msg)
+		}
+		if m.detail != nil {
+			return m.detailKey(msg)
 		}
 		return m.key(msg)
 	}
@@ -187,6 +200,25 @@ func (m *panel) closeLogs() {
 	m.logs = nil
 }
 
+// remove deletes the container, and its volume only when asked
+func (m panel) remove(s external.Service, data bool) tea.Cmd {
+	if m.busy[s.ID] != "" {
+		return nil
+	}
+	m.busy[s.ID] = "removing"
+	text := s.Name + " removed"
+	switch {
+	case data:
+		text = s.Name + " and its data are deleted"
+	case s.Volume != "":
+		text += ", its data is kept"
+	}
+	return func() tea.Msg {
+		err := m.manager.Remove(context.Background(), s, data)
+		return actionMsg{id: s.ID, text: text, err: err}
+	}
+}
+
 func (m panel) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.message = ""
 	service := m.services[m.cursor]
@@ -194,51 +226,74 @@ func (m panel) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch msg.String() {
 	case "q", "esc", "ctrl+c":
-		// let a start or stop finish first, a second press leaves now
-		if len(m.busy) > 0 && !m.leaving {
-			m.leaving = true
-			return m, nil
-		}
-		return m, tea.Quit
+		return m.quit()
 	case "up", "k":
 		m.cursor = max(0, m.cursor-1)
 	case "down", "j":
 		m.cursor = min(len(m.services)-1, m.cursor+1)
+	case "enter":
+		m.detail = &detail{id: service.ID}
+		return m, m.loadVolume(service.ID)
 	case "space", "s":
-		if status.Running {
-			return m, m.stop(service)
-		}
-		return m, m.start(service)
-	case "o", "enter":
-		switch {
-		case !status.Running:
-			m.message = service.Name + " is stopped, press space to start it"
-		case !service.Web:
-			m.message = service.Name + " has no web page, use DBX to browse it"
-		default:
-			if err := system.OpenURL(status.Address()); err != nil {
-				m.message = err.Error()
-			}
-		}
+		return m, m.toggle(service, status)
+	case "o":
+		m.open(service, status)
 	case "l":
-		if !status.Exists {
-			m.message = service.Name + " has no logs yet"
-			return m, nil
-		}
-		var cmd tea.Cmd
-		m.logs, cmd = ui.OpenLogs(service.Name, func(ctx context.Context) *exec.Cmd {
-			return m.manager.Docker.Logs(ctx, service.ContainerName(), true)
-		}, m.width, m.height)
-		return m, cmd
+		return m.showLogs(service, status)
 	}
 	return m, nil
 }
 
+// quit lets a start or stop finish first, a second press leaves now
+func (m panel) quit() (tea.Model, tea.Cmd) {
+	if len(m.busy) > 0 && !m.leaving {
+		m.leaving = true
+		return m, nil
+	}
+	return m, tea.Quit
+}
+
+func (m panel) toggle(s external.Service, status external.Status) tea.Cmd {
+	if status.Running {
+		return m.stop(s)
+	}
+	return m.start(s)
+}
+
+// open shows the web page of a service
+func (m *panel) open(s external.Service, status external.Status) {
+	switch {
+	case !status.Running:
+		m.message = s.Name + " is stopped, start it first"
+	case !s.Web:
+		m.message = s.Name + " has no web page, use DBX to browse it"
+	default:
+		if err := system.OpenURL(status.Address()); err != nil {
+			m.message = err.Error()
+		}
+	}
+}
+
+func (m panel) showLogs(s external.Service, status external.Status) (tea.Model, tea.Cmd) {
+	if !status.Exists {
+		m.message = s.Name + " has no logs yet"
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.logs, cmd = ui.OpenLogs(s.Name, func(ctx context.Context) *exec.Cmd {
+		return m.manager.Docker.Logs(ctx, s.ContainerName(), true)
+	}, m.width, m.height)
+	return m, cmd
+}
+
 func (m panel) View() tea.View {
 	content := ""
-	if m.logs != nil {
+	switch {
+	case m.logs != nil:
 		content = m.logs.View()
-	} else {
+	case m.detail != nil:
+		content = m.detailView()
+	default:
 		content = m.list()
 	}
 	view := tea.NewView(content)
@@ -263,19 +318,19 @@ func (m panel) list() string {
 			cursorLine = len(body)
 		}
 		status := m.status[s.ID]
-		body = append(body, ui.Cursor(i == m.cursor)+ui.Dot(status.Running)+" "+ui.Cell(s.Name, 14)+m.detail(s, status))
+		body = append(body, ui.Cursor(i == m.cursor)+ui.Dot(status.Running)+" "+ui.Cell(s.Name, 14)+m.summary(s, status))
 	}
 
 	footer := []string{"", m.hint(), ui.Warn.Render(m.message),
-		ui.Help("space", "start/stop", "o", "open", "l", "logs", "q", "quit")}
+		ui.Help("enter", "details and delete", "space", "start/stop", "o", "open", "l", "logs", "q", "quit")}
 	if m.leaving {
 		footer[2] = ui.Warn.Render("Finishing first, press q again to leave now.")
 	}
 	return ui.Page(m.width, m.height, header, body, footer, cursorLine)
 }
 
-// detail is the text after the service name
-func (m panel) detail(s external.Service, status external.Status) string {
+// summary is the text after the service name
+func (m panel) summary(s external.Service, status external.Status) string {
 	if doing := m.busy[s.ID]; doing != "" {
 		line := ""
 		if doing == "starting" {
@@ -296,7 +351,7 @@ func (m panel) hint() string {
 		return ui.Dim.Render(fmt.Sprintf("from DBX or Adminer use host %s, port %d", s.ContainerName(), s.Ports[0].Container))
 	}
 	if s.ID == "dbx" || s.ID == "adminer" {
-		return ui.Dim.Render("databases started by uma are reachable as uma-postgres, uma-mariadb, uma-redis, uma-mongodb")
+		return ui.Dim.Render("databases started by uma are reachable as uma-postgres, uma-mariadb, uma-mssql, uma-redis, …")
 	}
 	return ""
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -25,7 +24,7 @@ type choice struct {
 // plan is everything needed to install the choices
 type plan struct {
 	pm      system.PackageManager
-	logDir  string
+	dir     string // uma state folder
 	choices []choice
 	left    map[string]installer.Entry // unfinished tools from the last run
 }
@@ -105,7 +104,7 @@ func (p plan) needsSudo() bool {
 }
 
 func (p plan) logFile(id string) string {
-	return filepath.Join(p.logDir, id+".log")
+	return system.LogFile(p.dir, id)
 }
 
 // jobs turns choices into work for the installer
@@ -127,11 +126,11 @@ func (p plan) jobs() []installer.Job {
 }
 
 func (p plan) installPackage(tool catalog.Tool) error {
-	script, err := tool.Script(p.pm, system.NeedsSudo(p.pm))
+	script, err := tool.Script(p.pm, system.NeedsSudo(p.pm), catalog.RecordFile(p.dir, tool.ID))
 	if err != nil {
 		return err
 	}
-	if err := system.RunScript(script, p.logFile(tool.ID), filepath.Join(p.logDir, "packages.lock")); err != nil {
+	if err := system.RunScript(script, p.logFile(tool.ID), system.PackageLock(p.dir)); err != nil {
 		return err
 	}
 	if !tool.Installed() {
@@ -173,7 +172,7 @@ func (p plan) print() error {
 			fmt.Printf("# %s: already installed, will be skipped\n\n", c.tool.Name)
 			continue
 		}
-		script, err := c.tool.Script(p.pm, system.NeedsSudo(p.pm))
+		script, err := c.tool.Script(p.pm, system.NeedsSudo(p.pm), "")
 		if err != nil {
 			return err
 		}
@@ -183,42 +182,52 @@ func (p plan) print() error {
 }
 
 // summary prints the result and what to do next
-func (p plan) summary(rows []row) error {
+func (p plan) summary(rows []Row) error {
+	details := map[string]string{}
+	for i, r := range rows {
+		if r.Status == installer.Done {
+			details[r.ID] = address(p.choices[i])
+		}
+	}
+	return Report(rows, details, p.logFile, "uma init")
+}
+
+// Report prints how every job ended. again is the command that continues.
+func Report(rows []Row, details map[string]string, logFile func(string) string, again string) error {
 	failed, left := 0, 0
 	lipgloss.Println()
-	for i, r := range rows {
-		c := p.choices[i]
-		switch r.status {
+	for _, r := range rows {
+		switch r.Status {
 		case installer.Failed:
 			failed++
-			lipgloss.Printf("  %s %s: %s\n", ui.Bad.Render("✗"), r.name, ui.OneLine(r.err.Error()))
-			if line := system.LastLine(p.logFile(r.id)); line != "" {
+			lipgloss.Printf("  %s %s: %s\n", ui.Bad.Render("✗"), r.Name, ui.OneLine(r.Err.Error()))
+			if line := system.LastLine(logFile(r.ID)); line != "" {
 				lipgloss.Printf("    %s\n", ui.Dim.Render(ui.OneLine(line)))
 			}
-			lipgloss.Printf("    log: %s\n", p.logFile(r.id))
+			lipgloss.Printf("    log: %s\n", logFile(r.ID))
 		case installer.Pending:
 			left++
-			lipgloss.Printf("  %s %s: not started\n", ui.Dim.Render("·"), r.name)
+			lipgloss.Printf("  %s %s: not started\n", ui.Dim.Render("·"), r.Name)
 		case installer.Running:
 			left++
-			lipgloss.Printf("  %s %s: still finishing in the background, log: %s\n", ui.Warn.Render("…"), r.name, p.logFile(r.id))
+			lipgloss.Printf("  %s %s: still finishing in the background, log: %s\n", ui.Warn.Render("…"), r.Name, logFile(r.ID))
 		case installer.Skipped:
-			lipgloss.Printf("  %s %s: already installed\n", ui.Good.Render("✓"), r.name)
+			lipgloss.Printf("  %s %s: already installed\n", ui.Good.Render("✓"), r.Name)
 		default:
-			lipgloss.Printf("  %s %s%s\n", ui.Good.Render("✓"), r.name, address(c))
+			lipgloss.Printf("  %s %s%s\n", ui.Good.Render("✓"), r.Name, details[r.ID])
 		}
 	}
 	lipgloss.Println()
 
-	for i, r := range rows {
-		if r.id == installer.DockerID && rows[i].status == installer.Done && system.NeedsSudo(p.pm) {
+	for _, r := range rows {
+		if r.ID == installer.DockerID && r.Status == installer.Done && !system.IsRoot() {
 			lipgloss.Println("Log out and in again to use docker without sudo.")
 		}
 	}
 	if failed+left == 0 {
 		return nil
 	}
-	lipgloss.Println("Run uma init again to continue, finished tools are skipped.")
+	lipgloss.Printf("Run %s again to continue, finished tools are skipped.\n", again)
 	if failed > 0 {
 		return fmt.Errorf("%d of %d tools failed", failed, len(rows))
 	}

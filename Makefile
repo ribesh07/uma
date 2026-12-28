@@ -14,8 +14,11 @@ release:
 run:
 	@go run .
 
-install:
-	@go install
+# builds uma, installs it for everyone, then asks to add what it needs
+SUDO := $(shell [ "$$(id -u)" = 0 ] || echo sudo)
+install: build
+	@$(SUDO) install -m 755 bin/$(APP) /usr/local/bin/$(APP)
+	@/usr/local/bin/$(APP) install
 
 test:
 	@go test ./...

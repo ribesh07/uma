@@ -50,11 +50,43 @@ var valkeyForZypper = []string{
 	"enable valkey@default",
 }
 
+// Compose is only for machines that have Docker without it, so it is not in All.
+// Docker from docker.com has its own compose package.
+var Compose = Tool{
+	ID: "compose", Name: "Docker Compose", Group: Tools,
+	Recipes: recipes{
+		dnf: {
+			Before:   []string{"if rpm -q docker-ce >/dev/null 2>&1; then compose=docker-compose-plugin; else compose=docker-compose; fi"},
+			Packages: []string{"$compose"},
+		},
+		apt: {
+			Before: []string{
+				"if dpkg-query -W docker-ce >/dev/null 2>&1; then compose=docker-compose-plugin",
+				"elif apt-cache show docker-compose-v2 >/dev/null 2>&1; then compose=docker-compose-v2; else compose=docker-compose; fi",
+			},
+			Packages: []string{"$compose"},
+		},
+		pacman: pkgs("docker-compose"), zypper: pkgs("docker-compose"),
+		apk: pkgs("docker-cli-compose"), brew: pkgs("docker-compose"),
+	},
+}
+
+// NodeLibraries is what the Node.js builds of uma versions need, small systems lack it.
+// Only uma install uses it, so it is not in All.
+var NodeLibraries = Tool{
+	ID: "node-libraries", Name: "Node.js libraries", Group: Tools,
+	Recipes: recipes{
+		dnf: pkgs("libatomic"), apt: pkgs("libatomic1"), pacman: pkgs("libatomic"),
+		zypper: pkgs("libatomic1"), apk: pkgs("bash", "libstdc++", "libatomic"),
+	},
+}
+
 // All is every tool uma can install. Add new tools here.
 var All = []Tool{
 	// languages
 	{
 		ID: "node", Name: "Node.js", Group: Languages, Note: "with npm", Bins: []string{"node"},
+		Version: "node --version",
 		Recipes: recipes{
 			dnf: pkgs("nodejs", "npm"), apt: pkgs("nodejs", "npm"),
 			pacman: pkgs("nodejs", "npm"), brew: pkgs("node"),
@@ -63,6 +95,7 @@ var All = []Tool{
 	},
 	{
 		ID: "python", Name: "Python 3", Group: Languages, Note: "with pip", Bins: []string{"pip3"},
+		Version: "python3 --version",
 		Recipes: recipes{
 			dnf: pkgs("python3", "python3-pip"), apt: pkgs("python3", "python3-pip", "python3-venv"),
 			pacman: pkgs("python", "python-pip"), brew: pkgs("python"),
@@ -71,6 +104,7 @@ var All = []Tool{
 	},
 	{
 		ID: "go", Name: "Go", Group: Languages, Bins: []string{"go"},
+		Version: "go version",
 		Recipes: recipes{
 			dnf: pkgs("golang"), apt: pkgs("golang-go"), pacman: pkgs("go"), brew: pkgs("go"),
 			zypper: pkgs("go"), apk: pkgs("go"),
@@ -78,6 +112,7 @@ var All = []Tool{
 	},
 	{
 		ID: "rust", Name: "Rust", Group: Languages, Note: "with cargo", Bins: []string{"cargo"},
+		Version: "cargo --version",
 		Recipes: recipes{
 			dnf: pkgs("rust", "cargo"), apt: pkgs("rustc", "cargo"), pacman: pkgs("rust"), brew: pkgs("rust"),
 			zypper: pkgs("rust", "cargo"), apk: pkgs("rust", "cargo"),
@@ -85,6 +120,7 @@ var All = []Tool{
 	},
 	{
 		ID: "java", Name: "Java JDK", Group: Languages, Bins: []string{"javac"},
+		Version: "javac -version",
 		Recipes: recipes{
 			dnf: pkgs("java-devel"), apt: pkgs("default-jdk"),
 			pacman: pkgs("jdk-openjdk"), brew: pkgs("openjdk"),
@@ -93,6 +129,7 @@ var All = []Tool{
 	},
 	{
 		ID: "php", Name: "PHP", Group: Languages, Note: "with composer", Bins: []string{"composer"},
+		Version: "php --version",
 		Recipes: recipes{
 			dnf: {Before: needsEPEL("composer"), Packages: []string{"php-cli", "composer"}}, apt: pkgs("php-cli", "composer"),
 			pacman: pkgs("php", "composer"), brew: pkgs("php", "composer"),
@@ -103,6 +140,7 @@ var All = []Tool{
 	// tools
 	{
 		ID: "docker", Name: "Docker", Group: Tools, Note: "with compose", Bins: []string{"docker"},
+		Version: "docker --version",
 		Recipes: recipes{
 			dnf: {
 				Before:   dockerForDNF,
@@ -110,13 +148,12 @@ var All = []Tool{
 				After:    []string{"enable docker", joinDockerGroup},
 			},
 			apt: {
-				Packages: []string{"docker.io"},
-				After: []string{
-					// Ubuntu and Debian use different names for compose
+				// Ubuntu and Debian use different names for compose
+				Before: []string{
 					"if apt-cache show docker-compose-v2 >/dev/null 2>&1; then compose=docker-compose-v2; else compose=docker-compose; fi",
-					`$SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y "$compose"`,
-					"enable docker", joinDockerGroup,
 				},
+				Packages: []string{"docker.io", "$compose"},
+				After:    []string{"enable docker", joinDockerGroup},
 			},
 			pacman: {
 				Packages: []string{"docker", "docker-compose", "docker-buildx"},
@@ -135,6 +172,7 @@ var All = []Tool{
 	},
 	{
 		ID: "git", Name: "Git", Group: Tools, Bins: []string{"git"},
+		Version: "git --version",
 		Recipes: recipes{
 			dnf: pkgs("git"), apt: pkgs("git"), pacman: pkgs("git"), brew: pkgs("git"),
 			zypper: pkgs("git"), apk: pkgs("git"),
@@ -142,6 +180,7 @@ var All = []Tool{
 	},
 	{
 		ID: "gh", Name: "GitHub CLI", Group: Tools, Bins: []string{"gh"},
+		Version: "gh --version",
 		Recipes: recipes{
 			dnf: {Before: needsEPEL("gh"), Packages: []string{"gh"}}, apt: pkgs("gh"),
 			pacman: pkgs("github-cli"), brew: pkgs("gh"), zypper: pkgs("gh"), apk: pkgs("github-cli"),
@@ -149,6 +188,7 @@ var All = []Tool{
 	},
 	{
 		ID: "build", Name: "Build tools", Group: Tools, Note: "gcc and make", Bins: []string{"make"},
+		Version: "make --version",
 		Recipes: recipes{
 			dnf: pkgs("gcc", "gcc-c++", "make"), apt: pkgs("build-essential"),
 			pacman: pkgs("base-devel"), brew: pkgs("make"),
@@ -221,5 +261,9 @@ var All = []Tool{
 	{
 		ID: "mongodb", Name: "MongoDB", Group: Databases, Note: "Docker only", Service: "mongodb",
 		Bins: []string{"mongod"},
+	},
+	{
+		ID: "mssql", Name: "SQL Server", Group: Databases, Note: "Docker only, 2 GB memory", Service: "mssql",
+		Bins: []string{"sqlservr"},
 	},
 }

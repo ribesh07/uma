@@ -18,7 +18,27 @@ func StateDir() (string, error) {
 		base = filepath.Join(home, ".local", "state")
 	}
 	dir := filepath.Join(base, "uma")
-	return dir, os.MkdirAll(filepath.Join(dir, "logs"), 0o700)
+	for _, sub := range []string{"logs", "installed"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil {
+			return "", err
+		}
+	}
+	return dir, nil
+}
+
+// LogFile is the log of one step
+func LogFile(dir, name string) string {
+	return filepath.Join(dir, "logs", name+".log")
+}
+
+// PackageLock is held while packages are installed or removed
+func PackageLock(dir string) string {
+	return filepath.Join(dir, "logs", "packages.lock")
+}
+
+// SetupLock allows one uma init or uma uninstall at a time
+func SetupLock(dir string) string {
+	return filepath.Join(dir, "setup.lock")
 }
 
 // LastLine returns the last non-empty line of a file, or ""

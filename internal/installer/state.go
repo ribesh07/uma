@@ -73,6 +73,17 @@ func (s *Store) Unfinished() map[string]Entry {
 	return left
 }
 
+// Forget drops a tool that was removed, so it is not offered again
+func (s *Store) Forget(id string, inDocker bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e, ok := s.entries[id]; !ok || e.InDocker != inDocker {
+		return nil
+	}
+	delete(s.entries, id)
+	return s.save()
+}
+
 // SaveError is the last problem while saving progress, if any
 func (s *Store) SaveError() error {
 	s.mu.Lock()

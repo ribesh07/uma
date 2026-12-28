@@ -28,8 +28,7 @@ func (Module) Command() *cobra.Command {
 			if !ui.Interactive() {
 				return printList(cmd.Context(), client)
 			}
-			_, err = tea.NewProgram(newMenu(client)).Run()
-			return err
+			return ShowMenu(client, "")
 		},
 	}
 
@@ -53,6 +52,12 @@ func (Module) Command() *cobra.Command {
 		action("shell", "Open a shell in a container", openShell),
 	)
 	return cmd
+}
+
+// ShowMenu opens the container menu, for one compose project or for all
+func ShowMenu(client *docker.Client, project string) error {
+	_, err := tea.NewProgram(newMenu(client, project)).Run()
+	return err
 }
 
 // action builds a subcommand that takes one container name
@@ -101,7 +106,7 @@ func completeNames(cmd *cobra.Command, args []string, _ string) ([]string, cobra
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveError
 	}
-	list, err := client.List(cmd.Context())
+	list, err := client.List(cmd.Context(), "")
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveError
 	}
@@ -113,7 +118,7 @@ func completeNames(cmd *cobra.Command, args []string, _ string) ([]string, cobra
 }
 
 func printList(ctx context.Context, client *docker.Client) error {
-	list, err := client.List(ctx)
+	list, err := client.List(ctx, "")
 	if err != nil {
 		return err
 	}

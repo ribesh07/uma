@@ -55,6 +55,16 @@ var All = []Service{
 		Connect: "mongodb://localhost:%d",
 	},
 	{
+		// ACCEPT_EULA accepts Microsoft's license, Developer edition is free but not for production
+		// the server refuses to start with a simple password
+		ID: "mssql", Name: "SQL Server", Group: Databases, Note: "Developer edition, needs 2 GB memory",
+		Image:   "mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-22.04",
+		Ports:   []Port{{Container: 1433, Host: 1433}},
+		Env:     []string{"ACCEPT_EULA=Y", "MSSQL_SA_PASSWORD=Uma_dev_1433", "MSSQL_PID=Developer"},
+		Volume:  "/var/opt/mssql",
+		Connect: "sqlserver://sa:Uma_dev_1433@localhost:%d",
+	},
+	{
 		ID: "dbx", Name: "DBX", Group: Tools, Note: "database client for 100+ databases", Image: "t8y2/dbx:latest",
 		Ports:  []Port{{Container: 4224, Host: 4224}},
 		Volume: "/app/data", Web: true,
@@ -81,6 +91,11 @@ func Find(id string) (Service, bool) {
 		}
 	}
 	return Service{}, false
+}
+
+// VolumeName is where the service keeps its data
+func (s Service) VolumeName() string {
+	return s.ContainerName() + "-data"
 }
 
 // ContainerName is also the host name other uma containers use

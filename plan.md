@@ -6,10 +6,15 @@ One CLI to set up a developer machine and run the services around it.
 
 | Command | What it does |
 |---|---|
+| `uma install` | Install what uma itself needs, after one yes or no question |
 | `uma init` | Pick languages, tools and databases from a list, then install them all |
 | `uma docker` | Container menu: start, stop, restart, live logs, shell |
 | `uma dbx` | Start DBX (database client), show its link, open or stop it |
-| `uma services` | The same panel for every service: databases, DBX, Adminer, RedisInsight, Mailpit |
+| `uma services` | The same panel for every service, with details, volume and delete |
+| `uma compose` | Menu for Docker Compose projects |
+| `uma versions` | Install and switch versions of Node.js, Python, Go and Java |
+| `uma doctor` | Check the machine, change nothing |
+| `uma uninstall` | Remove what uma installed |
 
 Every menu also has plain subcommands for scripts, such as `uma docker logs <name>`,
 `uma dbx stop` and `uma init --tools node,postgres`. Add `--dry-run` to `uma init`
@@ -22,8 +27,9 @@ cmd/                  root command
 internal/system/      OS and package manager detection, detached processes, paths
 internal/catalog/     what can be installed, and the install script for each tool
 internal/installer/   goroutines + channels engine, saved progress
-internal/docker/      thin wrapper over the docker command
-internal/ui/          colours and the shared live log view
+internal/docker/      thin wrapper over the docker and docker compose commands
+internal/versions/    language versions, through mise
+internal/ui/          colours, questions and the shared live log view
 external/             services uma runs in Docker (databases, DBX, ...)
 modules/              one folder per uma command
 ```
@@ -63,7 +69,14 @@ modules/              one folder per uma command
 - **If a port is busy, the next free one is used.**
 - **uma only manages containers it created**, marked with the label `dev.uma.managed`.
   `uma docker` is the exception: it is a menu for all your containers.
-- **Data lives in named volumes**, so stopping a service never loses data.
+- **Data lives in named volumes**, so stopping a service never loses data. Deleting data is
+  always a separate choice with its own question.
+- **uma only removes packages it added.** Each install writes the packages that were missing
+  before to `~/.local/state/uma/installed/`. Uninstall reads that list and nothing else.
+- **Versions come from mise**, one tool for all languages. uma downloads it from its GitHub
+  release, checks the sha256, and adds one marked line to the shell file.
+- **`uma install` reuses the installer engine**, with its own progress file, so it does not
+  mix with an unfinished `uma init`.
 
 ## Supported systems
 
@@ -77,12 +90,13 @@ modules/              one folder per uma command
 | macOS | brew |
 
 On other Linux systems, `uma docker`, `uma dbx`, `uma services` and the Docker databases in
-`uma init` still work when Docker is installed. On Windows, use WSL for `uma init`.
+`uma init` still work when Docker is installed. On Windows, use WSL for `uma install` and `uma init`.
 `make release` builds one file per system that needs nothing else installed.
 
 ## Adding things
 
 - New tool to install: add an entry in `internal/catalog/tools.go`.
+- Something uma itself needs: add it in `modules/install/needs.go`.
 - New package manager: add it in `internal/system/platform.go` and `internal/catalog/`.
 - New Docker service: add an entry in `external/services.go`.
 - New command: add a folder in `modules/` and register it in `internal/app/app.go`.
@@ -94,8 +108,11 @@ On other Linux systems, `uma docker`, `uma dbx`, `uma services` and the Docker d
 - [x] `uma init`
 - [x] `uma docker`
 - [x] `uma services` and `uma dbx`
+- [x] `uma doctor`, `uma uninstall`, `uma compose`, `uma versions`
+- [x] SQL Server, service details with delete
+- [x] `uma install`
 - [x] real installs in throwaway containers, menus driven in a real terminal
 
 ## Later
 
-`uma doctor`, uninstall, compose projects, version managers, Windows installs.
+Windows installs without WSL.

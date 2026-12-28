@@ -31,6 +31,7 @@ type (
 
 type menu struct {
 	client        *docker.Client
+	project       string // only this compose project, empty for all
 	items         []docker.Container
 	loaded        bool
 	selected      string            // container id, stays the same when the list moves
@@ -41,11 +42,11 @@ type menu struct {
 	width, height int
 }
 
-func newMenu(client *docker.Client) menu {
+func newMenu(client *docker.Client, project string) menu {
 	filter := textinput.New()
 	filter.Prompt = "/"
 	filter.Placeholder = "container name"
-	return menu{client: client, busy: map[string]string{}, filter: filter}
+	return menu{client: client, project: project, busy: map[string]string{}, filter: filter}
 }
 
 func (m menu) Init() tea.Cmd {
@@ -56,7 +57,7 @@ func (m menu) Init() tea.Cmd {
 func (m menu) load() tea.Msg {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	items, err := m.client.List(ctx)
+	items, err := m.client.List(ctx, m.project)
 	return listMsg{items: items, err: err}
 }
 
@@ -287,7 +288,11 @@ func (m menu) list() string {
 			running++
 		}
 	}
-	header := []string{ui.Title.Render("uma docker") +
+	title := "uma docker"
+	if m.project != "" {
+		title += " " + m.project
+	}
+	header := []string{ui.Title.Render(title) +
 		ui.Dim.Render(fmt.Sprintf("  %d running, %d total", running, len(m.items)))}
 	if m.filter.Focused() || m.filter.Value() != "" {
 		header = append(header, m.filter.View())

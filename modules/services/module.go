@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -86,7 +87,15 @@ func Actions(fixed string) []*cobra.Command {
 		}
 		return cmd
 	}
+	var data, yes bool
+	remove := build("remove", "Delete it, its data is kept unless you add --data", func(ctx context.Context, m *external.Manager, s external.Service) error {
+		return remove(ctx, m, s, data, yes)
+	})
+	remove.Flags().BoolVar(&data, "data", false, "also delete its data, this cannot be undone")
+	remove.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask")
+
 	return []*cobra.Command{
+		remove,
 		build("start", "Start it and show its address", start),
 		build("stop", "Stop it and keep its data", func(ctx context.Context, m *external.Manager, s external.Service) error {
 			if err := m.Stop(ctx, s); err != nil {
@@ -142,6 +151,48 @@ func open(ctx context.Context, m *external.Manager, s external.Service) error {
 		return err
 	}
 	return system.OpenURL(status.Address())
+}
+
+// remove deletes the container, and the data only with --data
+func remove(ctx context.Context, m *external.Manager, s external.Service, data, yes bool) error {
+	status, err := m.Status(ctx, s)
+	if err != nil {
+		return err
+	}
+	hasData, err := m.HasData(ctx, s)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !status.Exists && !hasData:
+		return fmt.Errorf("%s is not here, nothing to remove", s.Name)
+	case !status.Exists && !data:
+		return fmt.Errorf("only the data of %s is left, add --data to delete it", s.Name)
+	}
+
+	if !yes {
+		agreed := false
+		if data && hasData {
+			agreed = ui.ConfirmWord("This deletes "+s.Name+" and ALL ITS DATA forever.", "delete")
+		} else {
+			agreed = ui.Confirm("Remove " + s.Name + "? Its data is kept.")
+		}
+		if !agreed {
+			return errors.New("nothing was removed, use --yes to skip the question")
+		}
+	}
+	if err := m.Remove(ctx, s, data); err != nil {
+		return err
+	}
+	switch {
+	case data:
+		fmt.Println(s.Name, "and its data are deleted")
+	case hasData:
+		fmt.Println(s.Name, "removed, its data is kept")
+	default:
+		fmt.Println(s.Name, "removed")
+	}
+	return nil
 }
 
 func printStatus(ctx context.Context, m *external.Manager, s external.Service) error {

@@ -1,6 +1,7 @@
 package system
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 )
@@ -16,4 +17,9 @@ func Lock(path string) (*os.File, error) {
 // WaitLock only opens the file on Windows
 func WaitLock(path string) (*os.File, error) {
 	return Lock(path)
+}
+
+// FreeSpace is not read on Windows
+func FreeSpace(path string) (uint64, error) {
+	return 0, errors.New("not supported on Windows")
 }

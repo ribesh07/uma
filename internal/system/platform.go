@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 )
 
 // PackageManager is the tool that installs system packages
@@ -62,4 +64,15 @@ func IsRoot() bool {
 // NeedsSudo tells if this package manager must run with sudo
 func NeedsSudo(pm PackageManager) bool {
 	return pm != Brew && !IsRoot()
+}
+
+// OSName is the name of the system, like "Fedora Linux 44"
+func OSName() string {
+	data, _ := os.ReadFile("/etc/os-release")
+	for _, line := range strings.Split(string(data), "\n") {
+		if name, ok := strings.CutPrefix(line, "PRETTY_NAME="); ok {
+			return strings.Trim(name, `"`)
+		}
+	}
+	return runtime.GOOS
 }

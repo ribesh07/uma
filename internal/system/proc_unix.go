@@ -10,7 +10,7 @@ import (
 )
 
 // ErrLocked means another uma process holds the lock
-var ErrLocked = errors.New("another uma init is already running")
+var ErrLocked = errors.New("another uma init or uninstall is already running")
 
 // Detach moves cmd to its own process group, so Ctrl+C does not reach it
 func Detach(cmd *exec.Cmd) {
@@ -48,4 +48,13 @@ func flock(path string, how int) (*os.File, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+// FreeSpace returns the free bytes on the disk that holds path
+func FreeSpace(path string) (uint64, error) {
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(path, &fs); err != nil {
+		return 0, err
+	}
+	return fs.Bavail * uint64(fs.Bsize), nil
 }

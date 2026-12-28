@@ -121,6 +121,12 @@ func (m *Manager) create(ctx context.Context, s Service, log io.Writer) error {
 		return err
 	}
 
+	// the label proves later that uma made this volume
+	if s.Volume != "" {
+		if _, err := m.Docker.Output(ctx, "volume", "create", "--label", label+"=true", s.VolumeName()); err != nil {
+			return err
+		}
+	}
 	args, err := runArgs(s)
 	if err != nil {
 		return err
@@ -165,7 +171,7 @@ func runArgs(s Service) ([]string, error) {
 		args = append(args, "--env", env)
 	}
 	if s.Volume != "" {
-		args = append(args, "--volume", s.ContainerName()+"-data:"+s.Volume)
+		args = append(args, "--volume", s.VolumeName()+":"+s.Volume)
 	}
 	return append(args, s.Image), nil
 }
@@ -177,6 +183,74 @@ func (m *Manager) Stop(ctx context.Context, s Service) error {
 		return err
 	}
 	return m.Docker.Stop(ctx, s.ContainerName())
+}
+
+// HasData tells if uma keeps data for this service
+func (m *Manager) HasData(ctx context.Context, s Service) (bool, error) {
+	if s.Volume == "" {
+		return false, nil
+	}
+	name, err := m.Docker.Output(ctx, "volume", "ls", "--quiet", "--filter", "name=^"+s.VolumeName()+"$")
+	if err != nil || name == "" {
+		return false, err
+	}
+	labels, err := m.Docker.Output(ctx, "volume", "inspect", "--format", "{{json .Labels}}", s.VolumeName())
+	return ownVolume(labels), err
+}
+
+// ownVolume accepts our label, or no labels at all like the first uma version made.
+// Docker Compose and others put their own labels on a volume.
+func ownVolume(labels string) bool {
+	var found map[string]string
+	if err := json.Unmarshal([]byte(labels), &found); err != nil {
+		return false
+	}
+	return len(found) == 0 || found[label] == "true"
+}
+
+// VolumeSize returns the size of the data, like "48.2MB". This can take a while.
+func (m *Manager) VolumeSize(ctx context.Context, s Service) (string, error) {
+	out, err := m.Docker.Output(ctx, "system", "df", "--verbose", "--format", "{{json .Volumes}}")
+	if err != nil {
+		return "", err
+	}
+	var volumes []struct{ Name, Size string }
+	if err := json.Unmarshal([]byte(out), &volumes); err != nil {
+		return "", fmt.Errorf("read docker system df: %w", err)
+	}
+	for _, v := range volumes {
+		if v.Name == s.VolumeName() {
+			return v.Size, nil
+		}
+	}
+	return "", nil
+}
+
+// Remove deletes the container, and its data only when asked
+func (m *Manager) Remove(ctx context.Context, s Service, data bool) error {
+	status, err := m.Status(ctx, s)
+	if err != nil {
+		return err
+	}
+	if status.Running {
+		if err := m.Docker.Stop(ctx, s.ContainerName()); err != nil {
+			return err
+		}
+	}
+	if status.Exists {
+		if _, err := m.Docker.Output(ctx, "rm", s.ContainerName()); err != nil {
+			return err
+		}
+	}
+	if !data {
+		return nil
+	}
+	has, err := m.HasData(ctx, s)
+	if err != nil || !has {
+		return err
+	}
+	_, err = m.Docker.Output(ctx, "volume", "rm", s.VolumeName())
+	return err
 }
 
 // WaitWeb waits until the page of a service answers

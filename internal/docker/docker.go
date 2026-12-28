@@ -15,9 +15,9 @@ import (
 )
 
 var (
-	ErrNotInstalled = errors.New("docker is not installed, run: uma init --tools docker")
+	ErrNotInstalled = errors.New("docker is not installed, run: uma install")
 	ErrNoPermission = errors.New("your user cannot use docker yet, log out and in again (or run: newgrp docker)")
-	ErrNotRunning   = errors.New("docker is not running, start it with: sudo systemctl start docker")
+	ErrNotRunning   = errors.New("docker is not running, run: uma install (or: sudo systemctl start docker)")
 )
 
 // Client runs docker commands
@@ -102,9 +102,13 @@ func (c *Client) Stream(ctx context.Context, w io.Writer, args ...string) error 
 	return cmd.Run()
 }
 
-// List returns all containers, running ones first
-func (c *Client) List(ctx context.Context) ([]Container, error) {
-	out, err := c.Output(ctx, "ps", "--all", "--no-trunc", "--format", "{{json .}}")
+// List returns containers, running ones first. An empty project means all.
+func (c *Client) List(ctx context.Context, project string) ([]Container, error) {
+	args := []string{"ps", "--all", "--no-trunc", "--format", "{{json .}}"}
+	if project != "" {
+		args = append(args, "--filter", "label=com.docker.compose.project="+project)
+	}
+	out, err := c.Output(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
