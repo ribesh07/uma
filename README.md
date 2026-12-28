@@ -307,3 +307,7 @@ The version is set in `cmd/version.go`.
 ## Not built yet
 
 `uma init` on Windows without WSL.
+
+## License
+
+[MIT](LICENSE)
