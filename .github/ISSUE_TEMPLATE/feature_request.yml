@@ -1,0 +1,15 @@
+name: Idea
+description: Suggest a tool, a service or a change
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How should uma help?
+      placeholder: For a new tool, add its package name on your system. For a service, add its Docker image.

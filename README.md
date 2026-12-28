@@ -291,6 +291,7 @@ make build      # build bin/uma-<version>, bin/uma points to it
 make install    # build, copy to /usr/local/bin, run uma install
 make test       # run the tests
 make release    # build for Linux, macOS and Windows, like bin/uma-1.1.0-linux-amd64
+make licenses   # update THIRD_PARTY_LICENSES, make release does this too
 ```
 
 The version is set in `cmd/version.go`.
@@ -304,10 +305,32 @@ The version is set in `cmd/version.go`.
 
 [plan.md](plan.md) explains the design and why stopping an install is safe.
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## Thanks
+
+Thanks to **[DBX](https://github.com/t8y2/dbx)** by [t8y2](https://github.com/t8y2), the
+open source database client behind `uma dbx`. It works with 100+ databases and also comes as a
+desktop app: see [dbxio.com](https://dbxio.com). If you like it, give the project a star.
+
+uma also builds on these projects:
+
+- [mise](https://github.com/jdx/mise) switches language versions in `uma versions`
+- [Adminer](https://github.com/vrana/adminer), [RedisInsight](https://github.com/redis/RedisInsight)
+  and [Mailpit](https://github.com/axllent/mailpit) run as services
+- [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Cobra](https://github.com/spf13/cobra)
+  power the menus and commands
+
+uma is a separate project and is not made or endorsed by them. Each one has its own license.
+
 ## Not built yet
 
 `uma init` on Windows without WSL.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The libraries inside uma have their own licenses, see
+[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).

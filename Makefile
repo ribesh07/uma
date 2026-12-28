@@ -8,14 +8,24 @@ build:
 	@ln -sf $(APP)-$(VERSION) bin/$(APP)
 	@echo "built bin/$(APP)-$(VERSION)"
 
+TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
+
 # one file per system, each runs on any distro
-release:
-	@for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
+# upload THIRD_PARTY_LICENSES with them, the libraries ask for it
+release: licenses
+	@mkdir -p bin && cp THIRD_PARTY_LICENSES bin/
+	@for t in $(TARGETS); do \
 		out=bin/$(APP)-$(VERSION)-$${t%/*}-$${t#*/}; \
 		if [ $${t%/*} = windows ]; then out=$$out.exe; fi; \
 		CGO_ENABLED=0 GOOS=$${t%/*} GOARCH=$${t#*/} go build -o $$out . || exit 1; \
 		echo "built $$out"; \
 	done
+
+# through a temp file, so a failure does not leave half a file
+licenses:
+	@go mod download
+	@scripts/licenses.sh $(TARGETS) > THIRD_PARTY_LICENSES.tmp || { rm -f THIRD_PARTY_LICENSES.tmp; exit 1; }
+	@mv THIRD_PARTY_LICENSES.tmp THIRD_PARTY_LICENSES
 
 run:
 	@go run .
