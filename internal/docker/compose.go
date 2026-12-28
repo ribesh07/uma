@@ -16,7 +16,8 @@ type Project struct {
 	Name   string
 	Status string // like "running(2)" or "exited(3)"
 	Files  []string
-	New    bool // has a compose file here but no containers yet
+	New    bool // has a compose file but no containers yet
+	Saved  bool // made in uma, see saved.go
 }
 
 // Running tells if at least one container of the project is up
@@ -37,8 +38,8 @@ func (c *Client) ComposeVersion(ctx context.Context) (string, error) {
 	return c.Output(ctx, "compose", "version", "--short")
 }
 
-// Projects lists all projects, and the one in dir if it was never started
-func (c *Client) Projects(ctx context.Context, dir string) ([]Project, error) {
+// Projects lists all projects, also the saved ones and the one in dir if they were never started
+func (c *Client) Projects(ctx context.Context, dir, savedDir string) ([]Project, error) {
 	out, err := c.Output(ctx, "compose", "ls", "--all", "--format", "json")
 	if err != nil {
 		return nil, err
@@ -47,9 +48,10 @@ func (c *Client) Projects(ctx context.Context, dir string) ([]Project, error) {
 	if err != nil {
 		return nil, err
 	}
+	projects = addSaved(projects, savedDir)
 
 	file := composeFile(dir)
-	if file == "" {
+	if file == "" || filepath.Dir(dir) == savedDir {
 		return projects, nil
 	}
 	name, err := c.projectName(ctx, file)

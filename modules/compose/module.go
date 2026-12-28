@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ribesh07/uma/internal/docker"
+	"github.com/ribesh07/uma/internal/system"
 	"github.com/ribesh07/uma/internal/ui"
 	dockermenu "github.com/ribesh07/uma/modules/docker"
 	"github.com/spf13/cobra"
@@ -48,6 +49,24 @@ func (Module) Command() *cobra.Command {
 	down.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask")
 
 	cmd.AddCommand(
+		&cobra.Command{
+			Use:   "new",
+			Short: "Write or paste a new compose file, check it and start it",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				client, err := connect(cmd.Context())
+				if err != nil {
+					return err
+				}
+				return write(cmd.Context(), client, "")
+			},
+		},
+		action("edit", "Edit a compose file made with uma compose new", func(ctx context.Context, c *docker.Client, p docker.Project) error {
+			if !p.Saved {
+				return errors.New(p.Name + " was not made in uma, its file is " + strings.Join(p.Files, ", "))
+			}
+			return write(ctx, c, p.Name)
+		}),
 		&cobra.Command{
 			Use:   "ls",
 			Short: "List projects",
@@ -120,7 +139,11 @@ func find(ctx context.Context, client *docker.Client, args []string) (docker.Pro
 	if err != nil {
 		return docker.Project{}, err
 	}
-	projects, err := client.Projects(ctx, dir)
+	savedDir, err := system.ComposeDir()
+	if err != nil {
+		return docker.Project{}, err
+	}
+	projects, err := client.Projects(ctx, dir, savedDir)
 	if err != nil && len(args) == 0 {
 		return docker.Project{}, err
 	}
@@ -142,7 +165,32 @@ func up(ctx context.Context, c *docker.Client, p docker.Project) error {
 	if err != nil {
 		return err
 	}
+	if p.Saved {
+		if err := c.CheckFile(ctx, p).Problem(); err != nil {
+			return fmt.Errorf("%w\nfix it with: uma compose edit %s", err, p.Name)
+		}
+	}
 	return c.Stream(ctx, os.Stderr, args...)
+}
+
+// write opens the editor outside the menu, an empty name makes a new project
+func write(ctx context.Context, c *docker.Client, name string) error {
+	if !ui.Interactive() {
+		return errors.New("this needs a terminal for the editor")
+	}
+	savedDir, err := system.ComposeDir()
+	if err != nil {
+		return err
+	}
+	w := &writer{client: c, savedDir: savedDir, name: name}
+	if err := w.Run(); err != nil {
+		return err
+	}
+	if w.start {
+		return up(ctx, c, docker.SavedProject(savedDir, w.name))
+	}
+	fmt.Println(w.message)
+	return nil
 }
 
 func simple(command string) func(context.Context, *docker.Client, docker.Project) error {
@@ -159,7 +207,11 @@ func printProjects(ctx context.Context, client *docker.Client) error {
 	if err != nil {
 		return err
 	}
-	projects, err := client.Projects(ctx, dir)
+	savedDir, err := system.ComposeDir()
+	if err != nil {
+		return err
+	}
+	projects, err := client.Projects(ctx, dir, savedDir)
 	for _, p := range projects {
 		fmt.Printf("%s %s %s\n", ui.Cell(p.Name, 24), ui.Cell(p.Status, 20), p.Dir())
 	}

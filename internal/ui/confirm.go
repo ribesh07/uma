@@ -10,16 +10,17 @@ import (
 
 // Confirm asks a yes or no question, anything but y means no
 func Confirm(question string) bool {
-	answer := strings.ToLower(ask(question + " [y/N] "))
+	answer := strings.ToLower(Ask(question + " [y/N] "))
 	return answer == "y" || answer == "yes"
 }
 
 // ConfirmWord asks to type a word, for things that cannot be undone
 func ConfirmWord(question, word string) bool {
-	return ask(question+" Type "+Header.Render(word)+" to continue: ") == word
+	return Ask(question+" Type "+Header.Render(word)+" to continue: ") == word
 }
 
-func ask(question string) string {
+// Ask reads one line, without a terminal it is empty
+func Ask(question string) string {
 	if !Interactive() {
 		return ""
 	}

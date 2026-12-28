@@ -11,7 +11,7 @@ One CLI to set up a developer machine and run the services around it.
 | `uma docker` | Container menu: start, stop, restart, live logs, shell |
 | `uma dbx` | Start DBX (database client), show its link, open or stop it |
 | `uma services` | The same panel for every service, with details, volume and delete |
-| `uma compose` | Menu for Docker Compose projects |
+| `uma compose` | Menu for Docker Compose projects, paste a new one, check it and start it |
 | `uma versions` | Install and switch versions of Node.js, Python, Go and Java |
 | `uma doctor` | Check the machine, change nothing |
 | `uma uninstall` | Remove what uma installed |
@@ -75,6 +75,9 @@ modules/              one folder per uma command
   before to `~/.local/state/uma/installed/`. Uninstall reads that list and nothing else.
 - **Versions come from mise**, one tool for all languages. uma downloads it from its GitHub
   release, checks the sha256, and adds one marked line to the shell file.
+- **Compose projects made in uma** live in `~/.local/share/uma/compose/<name>/`. They are checked
+  with `docker compose config` before every start. A name that docker already knows is refused,
+  because it would replace the containers of that project.
 - **`uma install` reuses the installer engine**, with its own progress file, so it does not
   mix with an unfinished `uma init`.
 
@@ -111,6 +114,7 @@ On other Linux systems, `uma docker`, `uma dbx`, `uma services` and the Docker d
 - [x] `uma doctor`, `uma uninstall`, `uma compose`, `uma versions`
 - [x] SQL Server, service details with delete
 - [x] `uma install`
+- [x] new and edit in `uma compose`
 - [x] real installs in throwaway containers, menus driven in a real terminal
 
 ## Later

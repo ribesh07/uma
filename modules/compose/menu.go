@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -27,12 +28,17 @@ type (
 		name, text string
 		err        error
 	}
+	writtenMsg struct {
+		result *writer
+		err    error
+	}
 )
 
 type menu struct {
 	client        *docker.Client
 	workDir       string // where uma was started
 	stateDir      string
+	savedDir      string // projects made in uma
 	items         []docker.Project
 	loaded        bool
 	selected      string            // project name, stays the same when the list moves
@@ -55,8 +61,12 @@ func pickProject(client *docker.Client, selected string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	savedDir, err := system.ComposeDir()
+	if err != nil {
+		return "", err
+	}
 	final, err := tea.NewProgram(menu{
-		client: client, workDir: workDir, stateDir: stateDir, selected: selected, busy: map[string]string{},
+		client: client, workDir: workDir, stateDir: stateDir, savedDir: savedDir, selected: selected, busy: map[string]string{},
 	}).Run()
 	if err != nil {
 		return "", err
@@ -72,7 +82,7 @@ func (m menu) load(timed bool) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		items, err := m.client.Projects(ctx, m.workDir)
+		items, err := m.client.Projects(ctx, m.workDir, m.savedDir)
 		return listMsg{items: items, err: err, timed: timed}
 	}
 }
@@ -157,6 +167,26 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.load(false)
 
+	case writtenMsg:
+		m.message = msg.result.message
+		if msg.err != nil {
+			m.message = ui.OneLine(msg.err.Error())
+		}
+		if msg.result.name == "" {
+			return m, m.load(false)
+		}
+		p := docker.SavedProject(m.savedDir, msg.result.name)
+		// show the new row now, so the next refresh keeps it selected
+		if !slices.ContainsFunc(m.items, func(item docker.Project) bool { return item.Name == p.Name }) {
+			m.items = append(slices.Clone(m.items), p)
+		}
+		m.selected = p.Name
+		if msg.err == nil && msg.result.start {
+			m.message = ""
+			return m.up(p)
+		}
+		return m, m.load(false)
+
 	case tea.KeyPressMsg:
 		if m.logs != nil {
 			switch msg.String() {
@@ -187,9 +217,17 @@ func (m menu) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		name := m.removing
 		m.removing = ""
 		for _, p := range m.items {
-			if p.Name == name && key == "y" {
-				return m, m.run(p, "removing", "removed, its volumes are kept", p.Args("down"))
+			if p.Name != name || key != "y" {
+				continue
 			}
+			if p.New {
+				m.message = p.Name + " is deleted"
+				if err := p.DeleteSaved(); err != nil {
+					m.message = err.Error()
+				}
+				return m, m.load(false)
+			}
+			return m, m.run(p, "removing", "removed, its volumes are kept", p.Args("down"))
 		}
 		m.message = "nothing was removed"
 		return m, nil
@@ -209,6 +247,8 @@ func (m menu) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		m.move(1)
 		return m, nil
+	case "n":
+		return m, m.write("")
 	}
 
 	// the keys below need a project
@@ -216,6 +256,17 @@ func (m menu) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	p := m.items[m.position()]
+	if key == "e" {
+		if !p.Saved {
+			m.message = "e edits projects made here, this one is in " + p.Dir()
+			return m, nil
+		}
+		return m, m.write(p.Name)
+	}
+	if p.New && p.Saved && key == "x" {
+		m.removing = p.Name
+		return m, nil
+	}
 	if p.New && key != "space" && key != "s" && key != "u" {
 		m.message = p.Name + " has no containers yet, press space to create them"
 		return m, nil
@@ -256,7 +307,25 @@ func (m menu) up(p docker.Project) (tea.Model, tea.Cmd) {
 		m.message = err.Error()
 		return m, nil
 	}
-	return m, m.run(p, "updating", "is up to date", args)
+	start := m.run(p, "updating", "is up to date", args)
+	if start == nil || !p.Saved {
+		return m, start
+	}
+	// the file may have changed since the last check
+	return m, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := m.client.CheckFile(ctx, p).Problem(); err != nil {
+			return actionMsg{name: p.Name, err: fmt.Errorf("%s: %w, press e to fix it", p.Name, err)}
+		}
+		return start()
+	}
+}
+
+// write leaves the menu for the editor and comes back after it
+func (m menu) write(name string) tea.Cmd {
+	w := &writer{client: m.client, savedDir: m.savedDir, name: name}
+	return tea.Exec(w, func(err error) tea.Msg { return writtenMsg{result: w, err: err} })
 }
 
 func (m menu) View() tea.View {
@@ -289,16 +358,21 @@ func (m menu) list() string {
 	if len(m.items) == 0 {
 		text := "loading…"
 		if m.loaded {
-			text = "no projects yet, start uma compose in a folder with a compose file"
+			text = "no projects yet, press n to paste a compose file"
 		}
 		body = append(body, "  "+ui.Dim.Render(text))
 	}
 
-	footer := []string{"", ui.Warn.Render(m.message), ui.Help(
-		"space", "start/stop", "u", "update", "r", "restart", "l", "logs", "enter", "containers", "x", "remove", "q", "quit")}
+	footer := []string{"", ui.Warn.Render(m.message),
+		ui.Help("space", "start/stop", "u", "update", "r", "restart", "l", "logs", "enter", "containers"),
+		ui.Help("n", "new", "e", "edit", "x", "remove", "q", "quit")}
 	switch {
 	case m.removing != "":
-		footer[1] = ui.Bad.Render("Remove the containers of " + m.removing + "? Volumes are kept. y/n")
+		question := "Remove the containers of " + m.removing + "? Volumes are kept. y/n"
+		if m.items[at].New {
+			question = "Delete the compose file and .env of " + m.removing + "? This cannot be undone. y/n"
+		}
+		footer[1] = ui.Bad.Render(question)
 	case m.leaving:
 		footer[1] = ui.Warn.Render("Finishing first, press q again to leave now.")
 	}

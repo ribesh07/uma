@@ -26,6 +26,19 @@ func StateDir() (string, error) {
 	return dir, nil
 }
 
+// ComposeDir holds the compose projects made in uma, one folder each
+func ComposeDir() (string, error) {
+	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(base, "uma", "compose"), nil
+}
+
 // LogFile is the log of one step
 func LogFile(dir, name string) string {
 	return filepath.Join(dir, "logs", name+".log")

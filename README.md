@@ -148,7 +148,7 @@ uma docker start|stop|restart|shell <container>
 
 ### `uma compose`
 
-A menu for all Docker Compose projects on your machine.
+A menu for all Docker Compose projects on your machine, and a place to make new ones.
 
 | Key | Action |
 |---|---|
@@ -157,13 +157,28 @@ A menu for all Docker Compose projects on your machine.
 | `r` | Restart |
 | `l` | Live logs of all its containers |
 | `enter` | Show its containers |
-| `x` | Remove its containers, volumes are kept |
+| `n` | New project: paste a compose file |
+| `e` | Edit a project made with `n` |
+| `x` | Remove its containers, volumes are kept. Press it again to delete a project made with `n` |
 | `q` | Quit |
 
 ```sh
 uma compose ls
-uma compose up|start|stop|restart|logs|down
+uma compose new
+uma compose edit <project>
+uma compose up|start|stop|restart|logs|down [project]
 ```
+
+**A new project.** Press `n` and type a name. Your editor opens: paste the compose file, save
+and close it. uma then
+
+1. asks for every `${VARIABLE}` that has no value, and saves the answers in `.env`
+2. checks the file and shows `✓ Valid`, or the error so you can edit it again
+3. asks if it should start now
+
+Each project has its own folder, `~/.local/share/uma/compose/<name>/`, with `compose.yaml` and
+`.env`. A path like `./data` in the compose file is inside that folder. uma uses the editor in
+`$VISUAL` or `$EDITOR`, or else nano, vim or vi.
 
 ### `uma services` and `uma dbx`
 
@@ -272,11 +287,13 @@ Fix the cause and run `uma init` again.
 ## Development
 
 ```sh
-make build      # build bin/uma
+make build      # build bin/uma-<version>, bin/uma points to it
 make install    # build, copy to /usr/local/bin, run uma install
 make test       # run the tests
-make release    # build for Linux, macOS and Windows
+make release    # build for Linux, macOS and Windows, like bin/uma-1.1.0-linux-amd64
 ```
+
+The version is set in `cmd/version.go`.
 
 | To add | Edit |
 |---|---|
